@@ -1,0 +1,107 @@
+# ==============================================================================
+# Inception — Docker Compose Architecture
+# Modern Compose Specification compliant (no obsolete 'version' key).
+# ==============================================================================
+
+services:
+
+  # ── MariaDB Database Service ────────────────────────────────────────────────
+  mariadb:
+    container_name: mariadb
+    build:
+      context: ./requirements/mariadb
+    image: inception-mariadb
+    env_file: .env
+    networks:
+      - inception
+    volumes:
+      - mariadb:/var/lib/mysql
+    # Port 3306 is exposed ONLY internally within the Docker bridge network.
+    # It is never published to the host.
+    expose:
+      - "3306"
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -u root -p$${MARIADB_ROOT_PASSWORD} --silent || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  # ── WordPress + PHP-FPM Service ─────────────────────────────────────────────
+  wordpress:
+    container_name: wordpress
+    build:
+      context: ./requirements/wordpress
+    image: inception-wordpress
+    env_file: .env
+    environment:
+      MARIADB_HOST: mariadb
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks:
+      - inception
+    volumes:
+      - wordpress:/var/www/html
+    # Port 9000 is exposed ONLY to NGINX for FastCGI communication
+    expose:
+      - "9000"
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/www/html/wp-config.php || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  # ── NGINX TLS Reverse Proxy Service ─────────────────────────────────────────
+  nginx:
+    container_name: nginx
+    build:
+      context: ./requirements/nginx
+    image: inception-nginx
+    env_file: .env
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME}
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    networks:
+      - inception
+    # Port 443 is the ONLY entrypoint published to the host
+    ports:
+      - "443:443"
+    # Mount WordPress files so NGINX can serve static assets directly
+    volumes:
+      - wordpress:/var/www/html
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+# ── Persistent Storage Volumes ────────────────────────────────────────────────
+# Subject requirement: volumes must be bound to host directories under DATA_PATH
+volumes:
+  mariadb:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_PATH}/mariadb
+
+  wordpress:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_PATH}/wordpress
+
+# ── Isolated Internal Network ─────────────────────────────────────────────────
+networks:
+  inception:
+    name: inception
+    driver: bridge

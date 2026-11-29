@@ -1,0 +1,50 @@
+# MariaDB Server Configuration for Inception
+# Strictly adhering to 42 requirements and production standards.
+
+[server]
+
+[mysqld]
+# Basic server settings
+user                    = mysql
+pid-file                = /run/mysqld/mysqld.pid
+socket                  = /run/mysqld/mysqld.sock
+basedir                 = /usr
+datadir                 = /var/lib/mysql
+tmpdir                  = /tmp
+lc-messages-dir         = /usr/share/mysql
+
+# Network configuration
+# Listen on all container interfaces (0.0.0.0).
+# Port 3306 is ONLY exposed internally to the Docker bridge network,
+# never published to the host machine.
+bind-address            = 0.0.0.0
+port                    = 3306
+skip-networking         = 0
+
+# Character set & collation
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci
+
+# Performance and resource limits for containerized environment
+max_connections         = 100
+connect_timeout         = 10
+wait_timeout            = 600
+max_allowed_packet      = 64M
+thread_cache_size       = 8
+query_cache_limit       = 1M
+query_cache_size        = 16M
+
+# InnoDB settings
+innodb_buffer_pool_size = 128M
+innodb_log_file_size    = 32M
+innodb_file_per_table   = 1
+
+# Logging configuration
+log_error               = /var/log/mysql/error.log
+expire_logs_days        = 10
+
+[embedded]
+
+[mariadb]
+
+[mariadb-10.11]
